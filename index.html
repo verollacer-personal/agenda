@@ -1,0 +1,379 @@
+<!DOCTYPE html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<title>Agenda por voz</title>
+<meta name="description" content="Decí qué tenés que hacer y queda agendado en tu Google Calendar.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@500;700&family=Figtree:wght@400;500;600;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#181611);--ink:light-dark(#1b1813,#f6f1e4);--mut:light-dark(#645d50,#b9b09c);--line:light-dark(#ddd6c8,#423d31);--card:light-dark(#fff,#221f18);--sun:#ffcf33;--on:#1b1813;--hot:light-dark(#c8184a,#ff7d9c);--hotbg:#c8184a}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Figtree,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Familjen Grotesk",Figtree,sans-serif;line-height:1.1;margin:0}h2{font-size:28px}p{margin:0}
+.band{padding:clamp(24px,4vw,48px) max(5vw,16px)}.in{max-width:1080px;margin:auto}
+button,input,select,textarea{font:inherit;font-size:16px;color:inherit}
+button{min-height:44px;padding:8px 18px;border-radius:999px;border:1.5px solid currentColor;background:none;font-weight:600;cursor:pointer}
+button:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:3px solid var(--hotbg);outline-offset:2px}
+.go{background:var(--hotbg);border-color:var(--hotbg);color:#fff}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}a{color:var(--hot);font-weight:600}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<script>
+/* Pegá acá tu ID de cliente de Google (termina en .apps.googleusercontent.com) */
+const CLIENT_ID = 'PEGAR_ID_DE_CLIENTE';
+</script>
+<style>
+#top{background:var(--sun);color:var(--on)}#top .in{display:grid;gap:20px}
+h1{font-size:clamp(32px,6vw,48px)}
+.talk{display:grid;grid-template-columns:auto minmax(0,1fr);gap:20px;align-items:center}
+#mic{width:128px;height:128px;border-radius:50%;background:var(--hotbg);color:#fff;border:0;padding:0;display:grid;place-items:center}
+#mic svg{width:56px}#mic.on{background:var(--on);animation:p 1.4s infinite}
+@keyframes p{0%{box-shadow:0 0 0 0 #c8184a99}100%{box-shadow:0 0 0 26px #c8184a00}}
+#txt{width:100%;min-height:128px;resize:vertical;padding:14px;border-radius:14px;border:2px solid var(--on);background:#fff;color:#1b1813;display:block}
+#txt::placeholder{color:#6b6455}
+#live{font-weight:600;min-height:24px}
+#ex button{border-radius:10px;font-weight:500;font-size:15px;text-align:left;border-color:#1b181366}
+#top .go{min-height:52px;padding-inline:26px}
+#top select{min-height:44px;border-radius:10px;border:1.5px solid var(--on);background:#fff;color:#1b1813;padding:0 8px}
+@media(max-width:560px){.talk{grid-template-columns:minmax(0,1fr);justify-items:center}#top .go{width:100%}}
+</style>
+<header id="top" class="band"><div class="in">
+  <h1>Decilo y queda agendado</h1>
+  <div class="talk">
+    <button id="mic" aria-label="Dictar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="8.5" y="2.5" width="7" height="12" rx="3.5" fill="currentColor"/><path d="M5 11.5a7 7 0 0 0 14 0M12 18.5v3M8.5 21.5h7"/></svg></button>
+    <textarea id="txt" aria-label="Qué querés agendar" placeholder="Contame qué tenés que agendar. Podés decir varias cosas juntas."></textarea>
+  </div>
+  <p id="live" role="status"></p>
+  <div class="row"><button class="go" id="read">Armar eventos</button><button id="manual">Cargar a mano</button>
+    <label class="row">Duración habitual <select id="dur"><option value="30">30 min</option><option value="45">45 min</option><option value="60" selected>1 hora</option><option value="90">1 h 30</option></select></label></div>
+  <div><p>Ejemplos para probar:</p><div class="row" id="ex" style="margin-top:8px"></div></div>
+</div></header>
+
+<style>
+#drafts{display:grid;gap:18px;margin-top:18px}
+.ev{border:1.5px solid var(--line);border-radius:16px;background:var(--card);padding:18px;display:grid;gap:14px}
+.ev label{display:grid;gap:4px;font-size:14px;font-weight:600;color:var(--mut)}
+.ev input:not([type=checkbox]),.ev select{width:100%;min-height:46px;padding:8px 12px;border:1.5px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);font-weight:500}
+.ev .t input{font:700 22px "Familjen Grotesk",Figtree,sans-serif}
+.ev .bad{border-color:var(--hotbg)!important}
+.g{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr))}
+.ev .ck{display:flex;align-items:center;gap:8px;min-height:44px;color:var(--ink);font-size:16px}
+input[type=checkbox]{width:22px;height:22px;accent-color:#c8184a}
+.warn{color:var(--hot);font-weight:600}.warn:empty{display:none}
+</style>
+<section class="band" id="rev" hidden><div class="in">
+  <div class="row" style="justify-content:space-between"><h2>Revisá antes de agendar</h2><button id="all" class="go">Agendar todo</button></div>
+  <div id="drafts"></div>
+</div></section>
+
+<style>
+#week{display:grid;margin-top:18px}
+.day{display:grid;grid-template-columns:92px minmax(0,1fr);gap:16px;border-top:1.5px solid var(--line);padding:14px 0}
+.day h3{font-size:17px}.day h3 b{display:block;font-size:34px}.day.now h3{color:var(--hot)}
+.it{display:grid;grid-template-columns:104px minmax(0,1fr);gap:10px;padding:5px 0}
+.it span{overflow-wrap:anywhere}.it time,.no{color:var(--mut)}
+@media(max-width:560px){.day{grid-template-columns:82px minmax(0,1fr)}.it{grid-template-columns:minmax(0,1fr);gap:0}}
+</style>
+<main class="band"><div class="in">
+  <div class="row" style="justify-content:space-between"><h2 id="wt">Tu semana</h2>
+    <div class="row"><button id="prev" aria-label="Semana anterior">←</button><button id="now">Hoy</button><button id="next" aria-label="Semana siguiente">→</button><button id="ref">Actualizar</button></div></div>
+  <button class="go" id="con" style="margin-top:16px;min-height:52px">Conectar con Google Calendar</button>
+  <p id="msg" role="status" style="margin-top:12px;color:var(--mut)"></p>
+  <div id="week"></div>
+</div></main>
+<footer class="band" style="border-top:1.5px solid var(--line);color:var(--mut);font-size:15px"><div class="in" style="display:grid;gap:10px;max-width:1080px">
+  <p>Esta página no guarda tu calendario ni tiene servidor propio: tu navegador habla directo con Google. Se usa solo para mostrarte la semana y para crear o deshacer los eventos que vos confirmás. Al dictar, tu navegador puede enviar el audio a su propio servicio para pasarlo a texto.</p>
+  <div><button id="out" hidden>Desconectar y quitar el permiso</button></div>
+</div></footer>
+
+<script src="https://accounts.google.com/gsi/client" async></script>
+<script>
+{
+const $=i=>document.getElementById(i),p2=n=>String(n).padStart(2,'0');
+const ymd=d=>`${d.getFullYear()}-${p2(d.getMonth()+1)}-${p2(d.getDate())}`;
+const day=s=>{const[a,b,c]=s.split('-').map(Number);return new Date(a,b-1,c)};
+const add=(s,n)=>{const d=day(s);d.setDate(d.getDate()+n);return ymd(d)};
+const fmt=(d,o)=>d.toLocaleDateString('es-AR',o),hm=d=>`${p2(d.getHours())}:${p2(d.getMinutes())}`;
+const plus=(t,m)=>{const[a,b]=t.split(':').map(Number),x=(a*60+b+m)%1440;return`${p2(x/60|0)}:${p2(x%60)}`};
+const store={get:k=>{try{return localStorage.getItem(k)}catch{return null}},set:(k,v)=>{try{localStorage.setItem(k,v)}catch{}}};
+const el=(t,o={},...k)=>{const e=Object.assign(document.createElement(t),o);e.append(...k);return e};
+
+/* ---- Google ---- */
+const SCOPE='https://www.googleapis.com/auth/calendar.events',TZ=Intl.DateTimeFormat().resolvedOptions().timeZone;
+const READY=/\.apps\.googleusercontent\.com$/.test(CLIENT_ID.trim());
+const errText=e=>({
+ setup:'Falta cargar el ID de cliente de Google en esta página.',
+ auth:'Conectá tu Google Calendar para ver tu semana y agendar.',
+ lib:'No cargó el acceso de Google. Revisá tu conexión o el bloqueador de anuncios y recargá la página.',
+ popup:'El navegador bloqueó la ventana de Google. Permití las ventanas emergentes y probá de nuevo.',
+ closed:'No se completó la conexión con Google. Probá de nuevo cuando quieras.',
+ scope:'Falta tildar el permiso de Google Calendar en la pantalla de Google. Conectá de nuevo y marcá la casilla.',
+ api:'Falta habilitar Google Calendar API en el proyecto de Google Cloud.',
+ net:'No hubo respuesta de Google. Revisá tu conexión.',
+ limit:'Google pidió esperar un poco. Probá en un minuto.'
+}[e?.code]||'Google Calendar respondió con un error: '+(e?.message||'sin detalle'));
+let tok=null;
+const sess={get(){try{return JSON.parse(sessionStorage.getItem('av-tok'))}catch{return null}},set(v){try{v?sessionStorage.setItem('av-tok',JSON.stringify(v)):sessionStorage.removeItem('av-tok')}catch{}}};
+tok=sess.get();
+const live=()=>tok&&tok.exp>Date.now()+3e4,drop=()=>{tok=null;sess.set(null)};
+const ui=()=>{$('con').hidden=!!live();$('out').hidden=!live()};
+function login(){return new Promise((ok,no)=>{
+ if(!READY)return no({code:'setup'});if(!window.google?.accounts?.oauth2)return no({code:'lib'});
+ google.accounts.oauth2.initTokenClient({client_id:CLIENT_ID.trim(),scope:SCOPE,
+  callback:r=>{if(r.error)return no({code:'closed'});if(!google.accounts.oauth2.hasGrantedAllScopes(r,SCOPE))return no({code:'scope'});
+   tok={t:r.access_token,exp:Date.now()+r.expires_in*1e3};sess.set(tok);ui();ok()},
+  error_callback:e=>no({code:e.type==='popup_failed_to_open'?'popup':'closed'})}).requestAccessToken({prompt:''})})}
+async function api(method,path,q,body){let r;
+ try{r=await fetch('https://www.googleapis.com/calendar/v3/calendars/primary/events'+path+'?'+new URLSearchParams(q),{method,headers:{Authorization:'Bearer '+tok.t,...(body?{'Content-Type':'application/json'}:{})},body:body&&JSON.stringify(body)})}catch{throw{code:'net',sent:true}}
+ if(r.status===204)return null;const j=await r.json().catch(()=>null);if(r.ok)return j;
+ const why=j?.error?.errors?.[0]?.reason||'';
+ if(r.status===401){drop();ui();throw{code:'auth'}}
+ throw{code:why==='accessNotConfigured'?'api':why==='insufficientPermissions'?'scope':r.status===429||/rateLimit/i.test(why)?'limit':'other',message:j?.error?.message,sent:r.status>=500}}
+async function cal(tool,i){
+ if(!live()){if(tool==='list_events')throw{code:READY?'auth':'setup'};await login()}
+ const iso=x=>new Date(x).toISOString();
+ if(tool==='list_events'){let events=[],pageToken='';do{const r=await api('GET','',{timeMin:iso(i.startTime),timeMax:iso(i.endTime),singleEvents:true,orderBy:'startTime',maxResults:i.pageSize,...(pageToken?{pageToken}:{})});events.push(...(r.items||[]));pageToken=r.nextPageToken}while(pageToken&&events.length<1000);return{events}}
+ if(tool==='delete_event')return api('DELETE','/'+encodeURIComponent(i.eventId),{sendUpdates:'all'});
+ const at=t=>i.allDay?{date:t.slice(0,10)}:{dateTime:t,timeZone:TZ},b={summary:i.summary,start:at(i.startTime),end:at(i.endTime)};
+ if(i.location)b.location=i.location;if(i.description)b.description=i.description;if(i.recurrenceData)b.recurrence=i.recurrenceData;if(i.attendees)b.attendees=i.attendees;
+ if(i.overrideReminders)b.reminders={useDefault:false,overrides:i.overrideReminders};else if(i.useDefaultReminders===false)b.reminders={useDefault:false,overrides:[]};
+ if(i.addGoogleMeetUrl)b.conferenceData={createRequest:{requestId:Date.now().toString(36)+Math.random().toString(36).slice(2),conferenceSolutionKey:{type:'hangoutsMeet'}}};
+ return api('POST','',{conferenceDataVersion:1,sendUpdates:i.attendees?'all':'none'},b)}
+$('con').onclick=async()=>{try{await login();load();draw()}catch(e){$('msg').hidden=false;$('msg').textContent=errText(e)}};
+$('out').onclick=()=>{const t=tok?.t;drop();ui();if(t)window.google?.accounts?.oauth2?.revoke(t,()=>{});load()};
+
+/* ---- dictado ---- */
+let rec=null;const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+const txt=$('txt'),say=s=>$('live').textContent=s;
+txt.value=store.get('av-txt')||'';txt.oninput=()=>store.set('av-txt',txt.value);
+$('dur').value=store.get('av-dur')||'60';$('dur').onchange=()=>store.set('av-dur',$('dur').value);
+const touch=matchMedia('(pointer:coarse)').matches;
+const noMic=()=>{txt.focus();say(touch?'Tocá el micrófono de tu teclado y hablá: el texto aparece acá.':'Escribilo acá. Para dictar, abrí la página en Chrome.')};
+const micErr={'not-allowed':'El micrófono está bloqueado. Permitilo en el navegador o escribilo.','service-not-allowed':'El dictado está bloqueado en este navegador. Podés escribirlo.','no-speech':'No te escuché. Tocá el micrófono y probá de nuevo.','audio-capture':'No encontré un micrófono.',network:'El dictado necesita conexión a internet.'};
+$('mic').onclick=()=>{if(rec){rec.stop();return}if(!SR)return noMic();
+ const base=txt.value.trim(),x=rec=new SR();let bad='';x.lang='es-AR';x.interimResults=true;x.continuous=false;
+ x.onresult=e=>{const t=[...e.results].map(q=>q[0].transcript.trim()).join(' ');txt.value=(base?base.replace(/[.;]?$/,'; '):'')+t;txt.oninput()};
+ x.onerror=e=>bad=micErr[e.error]||(e.error==='aborted'?'':'Falló el dictado. Probá de nuevo.');
+ x.onend=()=>{rec=null;$('mic').classList.remove('on');$('mic').setAttribute('aria-label','Dictar');say(bad||(txt.value?'Listo. Tocá Armar eventos, o el micrófono para sumar algo más.':''))};
+ try{x.start();$('mic').classList.add('on');$('mic').setAttribute('aria-label','Terminar de dictar');say('Te escucho…')}catch{rec=null;noMic()}};
+
+$('ex').append(...['Reunión con Laura mañana a las 10 por videollamada','Gimnasio todos los lunes y miércoles a las 19','Dentista el viernes a las 16:30, avisame una hora antes'].map(s=>el('button',{textContent:s,onclick(){txt.value=s;txt.oninput();say('')}})));
+
+/* ---- intérprete de frases en español ---- */
+const WD=['domingo','lunes','martes','miercoles','jueves','viernes','sabado'],BY=['SU','MO','TU','WE','TH','FR','SA'];
+const MES=['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
+const NW={un:1,una:1,uno:1,dos:2,tres:3,cuatro:4,cinco:5,seis:6,siete:7,ocho:8,nueve:9,diez:10,once:11,doce:12,trece:13,catorce:14,quince:15,dieciseis:16,diecisiete:17,dieciocho:18,diecinueve:19,veinte:20,veintiuno:21,veintiuna:21,veintidos:22,veintitres:23,veinticinco:25,treinta:30,cuarenta:40,cincuenta:50};
+const num=x=>x==null?null:/^\d+$/.test(x)?+x:NW[x];
+const N='(\\d{1,2}|'+Object.keys(NW).sort((a,b)=>b.length-a.length).join('|')+')',W='('+WD.map(w=>w+(w==='sabado'||w==='domingo'?'s?':'')).join('|')+')',M='('+MES.join('|')+'|setiembre)';
+const PER='(?:\\s*(a\\.?\\s?m\\b\\.?|p\\.?\\s?m\\b\\.?|(?:de|a|por) la (?:manana|tarde|noche|madrugada)|del mediodia))?';
+const T=N+'(?:[:.](\\d{2})(?!\\d))?(?:\\s+(y|menos)\\s+(media|cuarto|'+N.slice(1,-1)+')(?!\\s*(?:de\\s+'+M.slice(1,-1)+'|\\w*\\s*antes)))?\\b(?:\\s*(?:hs|h|horas)\\b\\.?)?(?:\\s+en punto)?'+PER;
+const plain=s=>[...s].map(c=>{const p=c.normalize('NFD')[0].toLowerCase();return p.length===c.length?p:c}).join('');
+const wdi=w=>WD.findIndex(x=>w.startsWith(x.slice(0,4)));
+const mon=m=>m==='setiembre'?8:MES.indexOf(m);
+function hour(g,i,now,per){let h=num(g[i]),m=+(g[i+1]||0);const x=g[i+3];if(h==null||h>24||m>59)return null;
+ if(x){const k=x==='media'?30:x==='cuarto'?15:num(x);if(g[i+2]==='menos'){h--;m=60-k}else m=k}
+ const p=(g[i+4]||per||'').replace(/[.\s]/g,'');
+ if(/pm|tarde|noche/.test(p)){if(h<12)h+=12;else if(h===12&&/noche/.test(p))h=24}
+ else if(/am|manana|madrugada/.test(p)){if(h===12)h=0}
+ else if(!/mediodia/.test(p)&&h>=1&&h<=6&&!/^0/.test(g[i]))h+=12;
+ return{h:h%24,m,sure:!!p||h>12}}
+const tt=o=>`${p2(o.h)}:${p2(o.m)}`;
+const FILL=/^(?:(?:por favor|bueno|che|y|tambien|ademas|despues|luego|agenda(?:me|r|rme)?|anota(?:me|r|rme)?|pone(?:me|r|rme)?|recorda(?:me|r|rme)?|crea(?:me|r)?|program[ae](?:me|r)?|reserva(?:me)?|tengo(?: que)?|tenemos(?: que)?|necesito|quiero|hay(?: que)?|un evento(?: de| para)?|una|un|que|de|a|al|el|la|los|las|en|para|es|son|,|\.)(?=\s|$|,)[\s,.]*)+/;
+const TAIL=/(?:[\s,.;:]+(?:y|de|del|a|al|el|la|los|las|en|con|por|para|que|es|desde|hasta|avisame|recordame))+[\s,.;:]*$/;
+function parseOne(src,now,prev){
+ let o=src,s=plain(src);const e={title:'',date:'',start:'',end:'',allDay:false,endDate:'',location:'',guests:[],meet:false,rrule:'',reminder:null,notes:''};
+ const take=(re,ok)=>{const m=new RegExp('(?<![\\w@])(?:'+re+')(?![\\w@])','i').exec(s);if(!m)return null;if(ok&&!ok(m))return null;
+  const z='\u0001'.repeat(m[0].length);s=s.slice(0,m.index)+z+s.slice(m.index+m[0].length);o=o.slice(0,m.index)+z+o.slice(m.index+m[0].length);return m};
+ const Y=now.getFullYear(),at=(y,m,d)=>{const x=new Date(y,m,d);return x.getMonth()===((m%12)+12)%12?x:null};
+ const today=new Date(Y,now.getMonth(),now.getDate()),off=n=>new Date(Y,now.getMonth(),now.getDate()+n);
+ const setMD=(d,m,y)=>{let yy=y?(+y<100?2000+ +y:+y):Y,x=at(yy,m,d);if(x&&!y&&x<today)x=at(yy+1,m,d);return x};
+ const setD=d=>{for(let k=0;k<12;k++){const x=at(Y,now.getMonth()+k,d);if(x&&x.getDate()===d&&x>=today)return x}return null};
+ let m,dt=null,until=null,per='',dur=0;
+ while(m=take('(?:(?:e?\\s*)?invita(?:ndo)? a\\s+)?([\\w.+-]+@[\\w-]+(?:\\.[\\w-]+)+)'))e.guests.push(m[1]);
+ if(take('sin (?:aviso|recordatorio|alarma)'))e.reminder='no';
+ const AV='(?:(?:y\\s+)?(?:que me )?(?:avis(?:ame|arme|e)|recorda(?:me|rme|rmelo|melo)|con (?:un )?(?:aviso|recordatorio|alarma)|aviso|recordatorio)(?:\\s+de)?\\s+)?(?:con\\s+)?';
+ if(m=take(AV+'(?:(media hora)|'+N+' (minuto|hora|dia|semana)s?( y media)?)\\s+antes'))e.reminder=m[1]?30:num(m[2])*{minuto:1,hora:60,dia:1440,semana:10080}[m[3]]+(m[4]?30:0);
+ if(take('(?:por|con|via|en)\\s+(?:google )?(?:meet|video ?llamada|video ?conferencia)')||/\b(google meet|video ?llamada|video ?conferencia)\b/.test(s))e.meet=true;
+ if(take('todo el dia'))e.allDay=true;
+ /* repetición */
+ let days=[],freq='',inter=1,count=0;
+ const LIST=W+'((?:\\s*(?:,|y|e)\\s*(?:los\\s+)?'+W.replace('(','(?:')+')*)';
+ const list=(a,b)=>[...new Set([a,...(b.match(new RegExp(W,'g'))||[])].map(wdi))];
+ if(take('(?:todos los dias )?de lunes a viernes')){freq='WEEKLY';days=[1,2,3,4,5]}
+ else if(take('todos los dias habiles')){freq='WEEKLY';days=[1,2,3,4,5]}
+ else if(m=take('(?:todos los|cada|los)\\s+'+LIST)){freq='WEEKLY';days=list(m[1],m[2])}
+ else if(take('todos los dias|cada dia|diariamente'))freq='DAILY';
+ else if(take('cada quince dias|cada 15 dias|quincenal(?:mente)?')){freq='WEEKLY';inter=2}
+ else if(m=take('cada '+N+' (dia|semana|mes|ano)(?:e?s)?')){freq={dia:'DAILY',semana:'WEEKLY',mes:'MONTHLY',ano:'YEARLY'}[m[2]];inter=num(m[1])}
+ else if(take('todas las semanas|cada semana|semanal(?:mente)?'))freq='WEEKLY';
+ else if(take('todos los meses|cada mes|mensual(?:mente)?'))freq='MONTHLY';
+ else if(take('todos los anos|cada ano|anual(?:mente)?'))freq='YEARLY';
+ if(freq){if(m=take('(?:por |durante )?'+N+' veces'))count=num(m[1]);
+  if(m=take('hasta (?:el )?(?:dia )?(\\d{1,2}) de '+M+'(?: (?:de |del )?(\\d{4}))?'))until=setMD(+m[1],mon(m[2]),m[3]);
+  else if(m=take('hasta (?:el )?(\\d{1,2})/(\\d{1,2})(?:/(\\d{2,4}))?'))until=setMD(+m[1],m[2]-1,m[3]);
+  else if(m=take('hasta (?:fin(?:es)? de )?'+M)){const k=mon(m[1]),y=k<now.getMonth()?Y+1:Y;until=new Date(y,k+1,0)}}
+ /* duración y relativo */
+ if(m=take('(?:en|dentro de) (?:(media hora)|'+N+' (minuto|hora|dia|semana|mes)(?:e?s)?( y media)?)')){
+  if(m[1]||/min|hora/.test(m[3])){const x=new Date(+now+6e4*(m[1]?30:num(m[2])*(m[3]==='hora'?60:1)+(m[4]?30:0)));dt=new Date(x.getFullYear(),x.getMonth(),x.getDate());e.start=hm(x)}
+  else dt=m[3]==='mes'?new Date(Y,now.getMonth()+num(m[2]),now.getDate()):off(num(m[2])*(m[3]==='semana'?7:1))}
+ if(m=take('(?:durante|por|que dura|dura|de)\\s+(?:(media hora)|(tres cuartos de hora)|'+N+' (hora|minuto)s?( y media)?)'))dur=m[1]?30:m[2]?45:num(m[3])*(m[4]==='hora'?60:1)+(m[5]?30:0);
+ /* fecha */
+ if(m=take('(?:del|desde el) (\\d{1,2})(?: de '+M+')? (?:al|hasta el) (\\d{1,2}) de '+M+'(?: (?:de |del )?(\\d{4}))?')){
+  dt=setMD(+m[1],mon(m[2]||m[4]),m[5]);const z=setMD(+m[3],mon(m[4]),m[5]);if(dt&&z){e.allDay=true;e.endDate=ymd(z)}}
+ else if(m=take('(?:(?:el )?'+W+',?\\s+)?(?:el |para el )?(?:dia )?(\\d{1,2}|primero) de '+M+'(?: (?:de |del )?(\\d{4}))?'))dt=setMD(m[2]==='primero'?1:+m[2],mon(m[3]),m[4]);
+ else if(m=take('(?:(?:el )?'+W+',?\\s+)?(?:el |para el )?(\\d{1,2})/(\\d{1,2})(?:/(\\d{4}|\\d{2}))?',x=>+x[3]<=12&&+x[2]<=31))dt=setMD(+m[2],m[3]-1,m[4]);
+ else if(take('(?:para )?pasado manana'))dt=off(2);
+ else if(m=take('(?:el |para el )?'+W+' (\\d{1,2})(?!\\s*(?:hs|h\\b|:|a\\.?m|p\\.?m))'))dt=setD(+m[2]);
+ else if(m=take('(?:para )?(?:el |este |proximo |el proximo )*'+W+'( (?:de )?la (?:semana que viene|proxima semana)| de la otra semana| que viene| proximo)?')){const i=wdi(m[1]);
+  if(/semana/.test(m[2]||''))dt=off(8-(now.getDay()||7)+(i+6)%7);else dt=off(((i-now.getDay()+7)%7)||7)}
+ else if(m=take('(?:el |para el )(?:dia )?(\\d{1,2})(?!\\s*(?:hs|h\\b|:))'))dt=setD(+m[1]);
+ else if(take('la semana que viene|la proxima semana'))dt=off(7);
+ else if(m=take('(?:para )?(?:esta |hoy a la |hoy por la )(noche|tarde|manana)')){dt=today;per=m[1]}
+ else if(take('(?:para )?hoy'))dt=today;
+ else if(m=/(?<!\w)(?:(?:de|por|a) la )?manana(?!\w)/.exec(s)){const t=s.replace(/(?:de|por|a) la manana/g,x=>'\u0002'.repeat(x.length)),i=t.search(/(?<!\w)(?:para )?manana(?!\w)/);
+  if(i>=0){const L=/(?:para )?manana/.exec(t.slice(i))[0].length,z='\u0001'.repeat(L);s=s.slice(0,i)+z+s.slice(i+L);o=o.slice(0,i)+z+o.slice(i+L);dt=off(1)}}
+ /* hora */
+ let a=null,b=null;
+ if(m=take('(?:de|desde|entre)\\s+(?:las?\\s+)?'+T+'\\s+(?:a|hasta|y)\\s+(?:las?\\s+)?'+T)){b=hour(m,6,now,per);a=hour(m,1,now,m[5]||per||(m[10]||''));
+  if(a&&b&&!m[5]&&m[10]&&a.h>b.h&&a.h>=12)a.h-=12;if(a&&b&&!m[10]&&b.h<a.h&&b.h+12<24&&b.h+12>a.h)b.h+=12}
+ else if(m=take('(?:(?:a|para|tipo|desde|sobre|tipo a)\\s+)?las?\\s+'+T+'(?:\\s+(?:a|hasta)\\s+las?\\s+'+T+')?')){a=hour(m,1,now,per);if(m[6]){b=hour(m,6,now,m[5]||per);if(b&&a&&b.h<a.h&&b.h<12)b.h+=12}}
+ else if(m=take('(?:a )?(\\d{1,2})[:.](\\d{2})()()(?:\\s*(?:hs|h))?'+PER))a=hour(m,1,now,per);
+ else if(m=take('(?:a )?(\\d{1,2})()()()\\s*(?:hs|h|horas)'+PER))a=hour(m,1,now,per);
+ else if(m=take('(?:a )?(\\d{1,2})()()()\\s*(a\\.?m|p\\.?m)'))a=hour(m,1,now,per);
+ else if(take('(?:al|a) mediodia'))a={h:12,m:0,sure:true};
+ else if(take('a (?:la )?medianoche'))a={h:0,m:0,sure:true};
+ if(m=take('(?:a|por|de) la (manana|tarde|noche|madrugada)')){if(a&&!a.sure){if(/tarde|noche/.test(m[1])){if(a.h<12)a.h+=12}else if(a.h>12)a.h-=12;a.sure=true}}
+ if(a){e.start=tt(a);if(b)e.end=tt(b)}
+ if(!e.end&&e.start&&dur)e.end=plus(e.start,dur);
+ if(e.start&&!e.endDate)e.allDay=false;
+ if(!dt&&!freq&&prev&&e.start)dt=prev;
+ const past=d=>+d===+today&&e.start&&e.start<=hm(now);
+ if(!dt&&!freq&&a){dt=today;if(past(today)){if(!a.sure&&a.h<12&&p2(a.h+12)+':'+p2(a.m)>hm(now)){a.h+=12;e.start=tt(a);e.end=dur?plus(e.start,dur):''}else dt=off(1)}}
+ if(freq){const st=dt||today;let x=st;if(days.length)for(let i=0;i<8;i++){x=new Date(st.getFullYear(),st.getMonth(),st.getDate()+i);if(days.includes(x.getDay())&&!past(x))break}
+  else if(past(x))x=off(1);dt=x;
+  let u='';if(until){if(e.allDay||!e.start)u=ymd(until).replace(/-/g,'');else u=new Date(until.getFullYear(),until.getMonth(),until.getDate(),23,59,59).toISOString().replace(/[-:]|\.\d+/g,'')}
+  e.rrule='RRULE:FREQ='+freq+(inter>1?';INTERVAL='+inter:'')+(days.length?';BYDAY='+days.sort((p,q)=>(p||7)-(q||7)).map(i=>BY[i]).join(','):'')+(count?';COUNT='+count:u?';UNTIL='+u:'')}
+ if(!e.start&&/\b(cumpleanos|feriado|aniversario)\b/.test(s))e.allDay=true;
+ if(dt)e.date=ymd(dt);
+ /* lugar y título */
+ if(m=/(?<!\w)en (?!punto|ingles|espanol|casa de nadie)((?:(?! con | para )[^\u0001,;])+)/.exec(s)){const L=m[0].length,i=m.index;
+  const pre=s.slice(0,i).replace(/[\u0001\s]/g,'');if(pre){let l=o.slice(i+3,i+L).trim().replace(/[.\s]+$/,'');const q=TAIL.exec(' '+plain(l));if(q)l=l.slice(0,Math.max(0,q.index-1));e.location=l.charAt(0).toUpperCase()+l.slice(1);o=o.slice(0,i)+'\u0001'.repeat(L)+o.slice(i+L)}}
+ let t=o.replace(/\u0001+/g,' ').replace(/\s+([,.;])/g,'$1').replace(/([,.;])[,.;\s]+/g,'$1 ').replace(/\s+/g,' ').trim();
+ for(let i=0;i<3;i++){const f=FILL.exec(plain(t));if(f)t=t.slice(f[0].length);const g=TAIL.exec(plain(t));if(g)t=t.slice(0,g.index);t=t.replace(/^[\s,.;:]+|[\s,.;:]+$/g,'')}
+ if(/^(?:y|de|a|el|la|con|en)$/i.test(t))t='';
+ e.title=t.charAt(0).toUpperCase()+t.slice(1);return e}
+function parseAll(text,now=new Date()){
+ const out=[];let prev=null;
+ const parts=text.split(/\n+|;|(?<!\b[ap])\.(?=\s|$)(?!\s*m\b)|,?\s+(?:y\s+)?(?:después|despues|además|ademas|también|tambien|luego)\s+/i).map(x=>x.trim()).filter(Boolean);
+ const temporal=e=>e.start||e.date||e.rrule;
+ const push=e=>{out.push(e);if(e.date&&!e.rrule)prev=day(e.date)};
+ for(const part of parts){let rest=part,guard=0;
+  outer:while(guard++<20){const re=/,\s*(?:y\s+)?|\s+(?:y|e)\s+/gi;let m;
+   while(m=re.exec(rest)){const L=rest.slice(0,m.index),R=rest.slice(m.index+m[0].length),l=parseOne(L,now,prev);
+    if(!l.title||!(l.start||l.allDay&&l.date))continue;
+    const r=parseOne(R.split(/,\s*/)[0],now,null);
+    if(r.title&&(r.start||r.rrule||r.date)){push(l);rest=R;continue outer}}
+   break}
+  const e=parseOne(rest,now,prev),last=out[out.length-1];
+  if(last&&!e.title&&!e.start&&(e.reminder!=null||e.guests.length||e.meet||e.location)){if(e.reminder!=null)last.reminder=e.reminder;last.guests.push(...e.guests);last.meet||=e.meet;last.location||=e.location}
+  else if(e.title||temporal(e))push(e)}
+ return out}
+
+/* ---- interpretar ---- */
+let drafts=[],uid=0;
+const REC=[['','No se repite'],['RRULE:FREQ=DAILY','Todos los días'],['RRULE:FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR','Lunes a viernes'],['RRULE:FREQ=WEEKLY','Cada semana'],['RRULE:FREQ=MONTHLY','Cada mes'],['RRULE:FREQ=YEARLY','Cada año']];
+const REM=[['','Aviso habitual'],['0','Al empezar'],['10','10 min antes'],['30','30 min antes'],['60','1 hora antes'],['1440','1 día antes'],['no','Sin aviso']];
+const str=v=>typeof v==='string'?v.trim():'',okD=v=>/^\d{4}-\d\d-\d\d$/.test(v)?v:'',okT=v=>/^([01]\d|2[0-3]):[0-5]\d$/.test(v)?v:'';
+function mk(o={}){const start=okT(str(o.start)),date=okD(str(o.date));let r=str(o.rrule);
+ if(r&&!/^RRULE:/i.test(r))r='RRULE:'+r;if(r&&!/FREQ=/i.test(r))r='';
+ const m=Number.isFinite(o.reminder)&&o.reminder>=0?String(Math.round(o.reminder)):o.reminder==='no'?'no':'';
+ return{id:++uid,title:str(o.title),date,start,end:okT(str(o.end))||(start?plus(start,+$('dur').value):''),allDay:o.allDay===true,endDate:okD(str(o.endDate))||date,location:str(o.location),guests:Array.isArray(o.guests)?o.guests.filter(g=>/@/.test(g)).join(', '):'',meet:o.meet===true,rrule:r,reminder:m,notes:str(o.notes),state:'new'}}
+$('manual').onclick=()=>{drafts.push(mk({date:ymd(new Date())}));draw();$('rev').scrollIntoView()};
+$('read').onclick=()=>{if(rec)rec.stop();const t=txt.value.trim();if(!t)return noMic();
+ const list=parseAll(t).filter(e=>e.title||e.date||e.start);
+ if(!list.length)return say('No encontré nada para agendar. Probá decir qué, qué día y a qué hora.');
+ say('');drafts=drafts.filter(d=>d.state!=='done').concat(list.map(mk));txt.value='';txt.oninput();draw();$('rev').scrollIntoView({block:'start'})};
+
+/* ---- tarjetas ---- */
+const span=d=>{if(!d.date)return null;if(d.allDay)return[d.date+'T00:00:00',add(d.endDate>=d.date?d.endDate:d.date,1)+'T00:00:00'];
+ if(!d.start||!d.end)return null;return[`${d.date}T${d.start}:00`,`${d.end>d.start?d.date:add(d.date,1)}T${d.end}:00`]};
+const evS=e=>e.start?.dateTime?new Date(e.start.dateTime):e.start?.date?day(String(e.start.date).slice(0,10)):null;
+const evE=e=>e.end?.dateTime?new Date(e.end.dateTime):e.end?.date?day(String(e.end.date).slice(0,10)):evS(e);
+async function clash(d,node){const s=span(d);const k=d.ck=(d.ck||0)+1;node.textContent='';if(!s||d.allDay)return;
+ await new Promise(r=>setTimeout(r,500));if(k!==d.ck)return;
+ try{const r=await cal('list_events',{startTime:s[0],endTime:s[1],pageSize:20,orderBy:'startTime'});if(k!==d.ck)return;
+  const a=new Date(s[0]),b=new Date(s[1]),h=(r?.events||[]).filter(e=>e.start?.dateTime&&e.status!=='cancelled'&&e.transparency!=='transparent'&&evS(e)<b&&evE(e)>a);
+  if(h.length)node.textContent='Se superpone con: '+h.map(e=>`${e.summary||'(sin título)'} (${hm(evS(e))})`).join(', ')}catch{}}
+function card(d){
+ if(d.state==='done'){const c=el('article',{className:'ev'}),r=el('div',{className:'row'});
+  c.append(el('h3',{textContent:d.title,style:'font-size:22px'}),el('p',{textContent:'Agendado: '+fmt(day(d.date),{weekday:'long',day:'numeric',month:'long'})+(d.allDay?'':`, ${d.start}`)}),r);
+  if(/^https:\/\//.test(d.link||''))r.append(el('a',{href:d.link,target:'_blank',rel:'noopener',textContent:'Ver en Google Calendar'}));
+  if(d.gid){const u=el('button',{textContent:'Deshacer'});u.onclick=async()=>{u.disabled=true;d.msg='';
+   try{await cal('delete_event',{eventId:d.gid});d.state='new';d.gid=d.link=null}catch(e){d.msg=errText(e)}draw();load()};r.append(u)}
+  if(d.msg)c.append(el('p',{className:'warn',textContent:d.msg}));return c}
+ const c=el('article',{className:'ev'}),w=el('p',{className:'warn'}),inv=el('p',{className:'warn'}),go=el('button',{className:'go'});
+ const f=(lab,k,type,extra={})=>{const i=el('input',{type,value:d[k],id:`e${d.id}-${k}`,...extra});i.oninput=()=>{
+   if(k==='start'&&i.value&&!d.end){d.end=plus(i.value,+$('dur').value);const z=$(`e${d.id}-end`);if(z)z.value=d.end}
+   if(k==='date'&&d.endDate<i.value)d.endDate=i.value;d[k]=i.value;sync();if(['date','start','end'].includes(k))clash(d,w)};return el('label',{},lab,i)};
+ const sel=(lab,k,opts)=>{const o=opts.some(x=>x[0]===d[k])?opts:[...opts,[d[k],k==='rrule'?ruleText(d[k]):d[k]+' min antes']];
+  const s=el('select',{id:`e${d.id}-${k}`},...o.map(x=>el('option',{value:x[0],textContent:x[1]})));s.value=d[k];s.onchange=()=>d[k]=s.value;return el('label',{},lab,s)};
+ const chk=(lab,k)=>{const i=el('input',{type:'checkbox',checked:d[k],id:`e${d.id}-${k}`});i.onchange=()=>{d[k]=i.checked;if(k==='allDay')draw()};return el('label',{className:'ck'},i,lab)};
+ const t=f('Título','title','text');t.className='t';
+ const sync=()=>{for(const k of['title','date',...(d.allDay?[]:['start','end'])])c.querySelector(`#e${d.id}-${k}`)?.classList.toggle('bad',!d[k]);
+  const miss=[!d.title&&'título',!d.date&&'fecha',!d.allDay&&!d.start&&'hora'].filter(Boolean);
+  const ready=!miss.length&&!!span(d);go.disabled=!ready||d.state==='busy';go.textContent=d.state==='busy'?'Agendando…':miss.length?'Falta: '+miss.join(', '):'Agendar';
+  inv.textContent=d.guests.trim()?'Google les manda la invitación por mail a los invitados al agendar.':''};
+ go.onclick=()=>save(d);
+ c.append(t,el('div',{className:'g'},f('Fecha','date','date'),...(d.allDay?[f('Hasta','endDate','date')]:[f('Empieza','start','time'),f('Termina','end','time')])),
+  el('div',{className:'row'},chk('Todo el día','allDay'),chk('Con Google Meet','meet')),
+  el('div',{className:'g'},sel('Repetición','rrule',REC),sel('Aviso','reminder',REM),f('Lugar','location','text')),
+  el('div',{className:'g'},f('Invitados (emails, separados por coma)','guests','text'),f('Notas','notes','text')),
+  w,inv,el('p',{className:'warn',textContent:d.msg||''}),
+  el('div',{className:'row'},go,el('button',{textContent:'Descartar',disabled:d.state==='busy',onclick(){drafts=drafts.filter(x=>x!==d);draw()}})));
+ sync();clash(d,w);return c}
+const DN={MO:'lunes',TU:'martes',WE:'miércoles',TH:'jueves',FR:'viernes',SA:'sábado',SU:'domingo'};
+function ruleText(r){const g=k=>(r.match(new RegExp(k+'=([^;]+)','i'))||[])[1],n=+(g('INTERVAL')||1),f=g('FREQ');
+ const u={DAILY:['Cada día',`Cada ${n} días`],WEEKLY:['Cada semana',`Cada ${n} semanas`],MONTHLY:['Cada mes',`Cada ${n} meses`],YEARLY:['Cada año',`Cada ${n} años`]}[f]||['Personalizada','Personalizada'];
+ const b=g('BYDAY'),c=g('COUNT'),x=g('UNTIL');
+ return u[n>1?1:0]+(b?': '+b.split(',').map(z=>DN[z]||z).join(', '):'')+(c?`, ${c} veces`:'')+(x?`, hasta ${x.slice(6,8)}/${x.slice(4,6)}/${x.slice(0,4)}`:'')}
+function draw(){$('rev').hidden=!drafts.length;$('drafts').replaceChildren(...drafts.map(card));
+ $('all').hidden=drafts.filter(d=>d.state!=='done').length<2}
+async function save(d){const s=span(d);if(d.state!=='new'||!d.title.trim()||!s)return false;
+ const g=d.guests.split(/[,;\s]+/).filter(Boolean),bad=g.find(x=>!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x));
+ if(bad){d.msg=`Revisá este email: ${bad}`;draw();return false}
+ d.state='busy';d.msg='';draw();
+ const i={summary:d.title.trim(),startTime:s[0],endTime:s[1]};
+ if(d.allDay)i.allDay=true;if(d.location.trim())i.location=d.location.trim();if(d.notes.trim())i.description=d.notes.trim();
+ if(d.rrule)i.recurrenceData=[d.rrule];if(d.meet)i.addGoogleMeetUrl=true;if(g.length)i.attendees=g.map(email=>({email}));
+ if(d.reminder==='no')i.useDefaultReminders=false;else if(d.reminder!=='')i.overrideReminders=[{method:'popup',minutes:+d.reminder}];
+ let ok=false;
+ try{const r=await cal('create_event',i),e=r?.event||r;d.state='done';d.gid=typeof e?.id==='string'?e.id:null;d.link=e?.htmlLink;ok=true}
+ catch(e){d.state='new';d.msg=e?.sent?'No llegó la confirmación de Google. Fijate en tu semana si ya quedó antes de intentar de nuevo.':errText(e)}
+ draw();if(d.date>=from&&d.date<add(from,7)||!ok)load();return ok}
+$('all').onclick=async()=>{$('all').disabled=true;for(const d of drafts.filter(x=>x.state==='new'))if(span(d)&&d.title.trim()&&!await save(d))break;$('all').disabled=false};
+
+/* ---- semana ---- */
+let from=ymd(new Date()),seq=0;
+async function load(){const k=++seq,a=from,b=add(a,7);$('msg').hidden=false;$('msg').textContent='Cargando tu semana…';
+ $('wt').textContent=a===ymd(new Date())?'Tus próximos 7 días':`${fmt(day(a),{day:'numeric',month:'short'})} al ${fmt(day(add(a,6)),{day:'numeric',month:'short'})}`;
+ try{const r=await cal('list_events',{startTime:a+'T00:00:00',endTime:b+'T00:00:00',pageSize:250,orderBy:'startTime'});if(k!==seq)return;
+  const ev=(Array.isArray(r?.events)?r.events:[]).filter(e=>evS(e)&&e.status!=='cancelled');$('msg').hidden=true;
+  $('week').replaceChildren(...Array.from({length:7},(_,n)=>{const s=add(a,n),d0=day(s),d1=day(add(s,1));
+   const L=ev.filter(e=>evS(e)<d1&&(evE(e)>d0||+evS(e)===+d0)).sort((x,y)=>evS(x)-evS(y)),box=el('div');
+   box.append(...(L.length?L.map(e=>{const t=e.start.dateTime?(evS(e)<d0?'Sigue':hm(evS(e)))+' a '+(evE(e)>d1?'24:00':hm(evE(e))):'Todo el día',nm=(e.summary||'(sin título)');
+     const sp=el('span');sp.append(/^https:\/\//.test(e.htmlLink||'')?el('a',{href:e.htmlLink,target:'_blank',rel:'noopener',textContent:nm,style:'color:inherit'}):nm);if(e.location)sp.append(el('div',{className:'no',textContent:e.location}));
+     return el('div',{className:'it'},el('time',{textContent:t}),sp)}):[el('p',{className:'no',textContent:'Libre'})]));
+   return el('div',{className:'day'+(s===ymd(new Date())?' now':'')},el('h3',{},fmt(d0,{weekday:'long'}),el('b',{textContent:d0.getDate()})),box)}));
+ }catch(e){if(k!==seq)return;$('week').replaceChildren();$('msg').textContent=errText(e);ui()}}
+$('prev').onclick=()=>{from=add(from,-7);load()};$('next').onclick=()=>{from=add(from,7);load()};
+$('now').onclick=()=>{from=ymd(new Date());load()};$('ref').onclick=load;
+ui();load();
+}
+</script>
+</body>
+</html>
